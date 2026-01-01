@@ -1,0 +1,19 @@
+# Review comparison fork: CodeRabbit reviews only its own lane, started by hand with "@coderabbitai full review".
+language: en-US
+reviews:
+  profile: chill
+  auto_review:
+    enabled: false
+    auto_incremental_review: false
+    drafts: false
+  disable_cache: true
+knowledge_base:
+  opt_out: true
+  web_search:
+    enabled: false
+  learnings:
+    scope: local
+  issues:
+    scope: local
+  pull_requests:
+    scope: local
