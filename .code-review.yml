@@ -4,3 +4,5 @@ auto_review:
   base_branches:
     - '^bot-base/'
 profile: chill
+# The live comparison keeps both reviewers without memory between pull requests.
+learnings: false
