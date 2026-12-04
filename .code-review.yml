@@ -1,0 +1,6 @@
+# Review comparison fork: this bot reviews only its own lane of copied pull requests.
+auto_review:
+  enabled: true
+  base_branches:
+    - '^bot-base/'
+profile: chill
