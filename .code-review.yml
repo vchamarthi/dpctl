@@ -2,7 +2,7 @@
 auto_review:
   enabled: true
   base_branches:
-    - '^bot-base/'
+    - '^bot[0-9]?-base/'
 profile: chill
 # The live comparison keeps both reviewers without memory between pull requests.
 learnings: false
