@@ -1,0 +1,178 @@
+# .code-review-bot.yml for IntelPython/dpctl
+# Curated from the repository's history: ~200 merged PRs (gh-2221..gh-2456), maintainer review comments on 80+
+# substantive PRs, reverts gh-2417/gh-2261, CONTRIBUTING.md, the PR template, .pre-commit-config.yaml, pyproject.toml,
+# conda-recipe/ and .github/workflows. Evidence for every rule: EVIDENCE.md. REVIEW.md at the root has the full rules.
+
+reviews:
+  enabled: true
+  automatic: true
+  drafts: false                 # the PR template asks for drafts while work is in progress
+  base_branches:
+    - '^master$'
+    - '^maintenance/'           # release branches: maintenance/0.23.x etc.
+  profile: chill
+
+scope:
+  exclude:
+    - '*.spv'                   # binary SPIR-V test inputs
+
+guidance:
+  instructions: |
+    dpctl is a Python/Cython/C wrapper over SYCL. dpnp and other extensions compile against its .pxd files,
+    dpctl4pybind11.hpp and the libsyclinterface C-API. dpctl.tensor is gone (now in dpnp), so do not apply array
+    or NumPy-compatibility rules. Highest-value checks, in order:
+    1. Binary compatibility for extensions built against an earlier dpctl (dpnp): a cdef method declared before the
+       last existing one in a .pxd shifts vtable slots (append it instead); a new field in an existing cdef class
+       grows the object at any position (suggest a subclass); an enumerator inserted before existing values
+       renumbers them and needs a breaking-change NOTE in CHANGELOG [dev].
+    2. Memory safety at the C boundary: NULL *Ref dereferenced without a check, C++ exceptions escaping extern "C"
+       functions or background threads, leaks on error paths (event vectors, buffer views, OpenCL programs,
+       Py_DECREF), objects with a NULL ref reachable from Python.
+    3. Object lifetime: async operations must keep their Python arguments alive until the returned event completes
+       (keep_args_alive / order manager), also when an exception is raised after work was submitted.
+    4. Kernel arguments and scalars: the byte size passed must match the kernel or C parameter (float vs double,
+       int vs uint8_t, ints >= 2**63).
+    5. Public API: no removal, rename or property-to-method change without a DeprecationWarning, a
+       `.. deprecated::` naming the release in development, and a changelog line. New names must be exported
+       (__all__, __init__.py, .pxd) and documented under docs/doc_sources/api_reference.
+    6. Tests: a bug-fix test must fail on master. Tests needing a USM kind, fp64, a backend or an extension must
+       skip when the device lacks it. Assertions that hold only while async work is still running must check the
+       event status. CI runs on the OpenCL CPU runtime, and CUDA/AdaptiveCpp builds exist.
+    7. AdaptiveCpp builds are supported: new SYCL code paths need the same __ADAPTIVECPP__ guards or fallbacks as
+       their neighbours, and must not change the Intel build's behaviour.
+    8. Free threading: shared caches changed under their lock; GIL handling commented; no GIL taken while the
+       interpreter is finalizing.
+    Do not report formatting enforced by pre-commit (black, isort, flake8, clang-format, cython-lint, codespell).
+    Do not ask for copyright year ranges or this year on existing files: one creation year per file is the rule (gh-2319).
+    A new public name or behaviour change without a CHANGELOG [dev] entry is low; [MAINT], CI, test and docs PRs need none.
+    Do not report exception-safety gaps in examples/ that need a second failure during error handling.
+  path_instructions:
+    - path: 'libsyclinterface/source/*'
+      instructions: >-
+        Each DPCTL* function checks every Ref/pointer for NULL, wraps SYCL calls in try/catch that calls error_handler
+        and returns nullptr/-1/sentinel, and frees what it created on every error path (OpenCL programs, retained
+        cl_device_id). Enum switches return the *_UNKNOWN value in default. Code using kernel_bundle, kernel_id or
+        ext_oneapi features needs the same __ADAPTIVECPP__ guard as the rest of the file.
+    - path: 'libsyclinterface/include/*'
+      instructions: >-
+        New enumerators go after existing ones; inserting earlier renumbers a public enum and needs a breaking-change
+        NOTE in CHANGELOG.md. Owned returns carry __dpctl_give and the doc names the *_Delete that frees them; borrowed
+        arguments carry __dpctl_keep. Doxygen @param text must match the code (bytes vs elements).
+    - path: 'libsyclinterface/tests/*'
+      instructions: >-
+        Every new C-API function needs a gtest for the normal case and for NULL arguments. Use ASSERT_* (not EXPECT_*)
+        before dereferencing a returned pointer, free returned strings and arrays with the matching *_Delete, and do
+        not test unsigned values with >= 0.
+    - path: 'dpctl/*.pxd'
+      instructions: >-
+        A cdef/cpdef method declared before the last existing one shifts vtable slots for extensions built against an
+        earlier dpctl (dpnp): append it. A new field in an existing cdef class grows the object wherever it goes, and
+        those extensions warn or fail on import: suggest a subclass or separate class. Flag either as high. Declarations in _backend.pxd must match the C header types exactly (uint8_t, not int).
+    - path: 'dpctl/*.pyx'
+      instructions: >-
+        Check error paths: event vectors freed, buffer views released, Py_DECREF on failure. Async methods keep their
+        arguments alive. Raised exception types match the docstring Raises: section. __eq__ returns NotImplemented for
+        foreign types and keeps __hash__. Classes holding a C ref have __cinit__, so no NULL-ref object is reachable.
+        Property-to-method or removed names need a DeprecationWarning first. Shared caches are changed under their lock.
+    - path: 'dpctl/apis/include/*'
+      instructions: >-
+        dpctl4pybind11.hpp and the headers it includes are compiled into dpnp and other extensions: inline layout or
+        behaviour changes are ABI changes and need a changelog note. Type casters check for a NULL ref. Code that takes
+        the GIL from a non-Python thread checks for finalization, and background threads catch all exceptions.
+        New Cython C-API functions are documented in docs/doc_sources/api_reference/dpctl_capi.rst.
+    - path: 'dpctl/*.hpp'
+      instructions: >-
+        Deferred-release and async-dec-ref helpers run on a background thread: every exception must be caught there
+        (std::terminate otherwise), the GIL must not be taken during interpreter finalization, and helpers must not
+        duplicate inline functions defined in dpctl4pybind11.hpp.
+    - path: 'dpctl/utils/*'
+      instructions: >-
+        The order manager is per-thread and holds queues by weak reference. Check that wait(), clear() and
+        submitted_events still cover events from other queues and in-order queues (ext_oneapi_get_last_event is
+        experimental), and that add_event validates its argument type immediately.
+    - path: 'dpctl/tests/*'
+      instructions: >-
+        A bug-fix test must fail on master. Tests that allocate USM device/host/shared memory, need fp64, Level Zero,
+        OpenCL or an extension must skip when it is missing (helpers in dpctl/tests/helper/_helper.py). Markers must be
+        registered (--strict-markers). Use q.keep_args_alive, not _submit_keep_args_alive. Tests that need an optional
+        package CI does not install (ml_dtypes) are always skipped there. Asserts that hold only while async work runs
+        must check the event status; tests reading DPCTL_* variables must not inherit them from os.environ.
+    - path: 'CHANGELOG.md'
+      instructions: >-
+        Entries go under ## [dev] in Keep-a-Changelog section order, each with a [gh-NNNN](...) link, no blank lines
+        inside lists, and fully qualified names (dpctl.compiler.X). Renumbered enums or changed C-API behaviour belong in
+        the breaking-change NOTE. Do not describe one change in several sections.
+    - path: 'docs/*'
+      instructions: >-
+        Renamed or removed APIs must also be updated in docs/_legacy and README.md. Flag references to the removed
+        dpctl.program and dpctl.tensor modules, heading underlines of the wrong length, and wrong py:module or
+        currentmodule names. Deprecation and versionadded notes name the release in development.
+    - path: '.github/workflows/*'
+      instructions: >-
+        GH_TOKEN and other secrets are set only on the steps that need them, never on steps that build or test PR
+        code. Validate workflow_dispatch inputs. SHA pins and permissions are scanned by zizmor; do not repeat them. Key caches on
+        what they hold (hashFiles('.github/sycl-build-deps.env')): a stale cache once hid a broken runtime bump (gh-2417).
+    - path: 'ci/*'
+      instructions: >-
+        These scripts build and test the conda packages and wheels. They must fail loudly: check return codes, and fail
+        rather than deselect tests when a configured compiler or a device is missing. Versions come from each artifact
+        itself, not from a glob that may match nothing.
+    - path: 'conda-recipe/*'
+      instructions: >-
+        meta.yaml is kept in sync with pyproject.toml: flag a pin (cython, numpy bounds, cmake, pybind11, compiler)
+        changed in one and not the other. Removing a host dependency drops its run_exports, so check the run pin still
+        has an upper bound. New Python versions also go in the pyproject.toml classifiers.
+    - path: 'pyproject.toml'
+      instructions: >-
+        [build-system].requires and dependencies are kept in sync with conda-recipe/meta.yaml. The cibuildwheel repair
+        excludes pinned SYCL library names that must match [tool.gh-ci] wheel requirements. Drop backports (tomli) that
+        requires-python makes unnecessary.
+    - path: '**/CMakeLists.txt'
+      instructions: >-
+        Do not overwrite variables a packager passes with -D (use if(NOT DEFINED ...), no FORCE on user cache
+        variables), keep option() lines and their defaults for options the recipes pass, and validate
+        DPCTL_SYCL_PROVIDER values. Check that both the Intel and the AdaptiveCpp provider still configure.
+    - path: 'examples/*'
+      instructions: >-
+        Examples are built and run in CI on Linux and Windows. They must use current API names (dpctl.compiler,
+        keep_args_alive) and catch specific exceptions rather than Exception.
+    - path: 'benchmarks/*'
+      instructions: >-
+        asv benchmarks must not depend on sycl::ext::oneapi::experimental or other Intel-only features, so they also run
+        on AdaptiveCpp builds. Keep comments short.
+
+conversation:
+  ask: true
+  learnings: true
+
+approval:
+  # INACTIVE: the dpctl owners have not agreed to bot approval. The keys below are a conservative policy, ready if
+  # they ever do; they have no effect while enabled is false.
+  enabled: false
+  classes: [docs]
+  max_changed_lines: 200
+  never_paths:
+    - '.github/*'
+    - 'ci/*'
+    - 'environments/*'
+    - 'scripts/*'
+    - 'conda-recipe/*'
+    - 'cmake/*'
+    - '**/CMakeLists.txt'
+    - 'pyproject.toml'
+    - 'requirements.txt'
+    - 'libsyclinterface/*'
+    - 'dpctl/apis/*'
+    - '*.pyx'
+    - '*.pxd'
+    - '*.pxi'
+    - '*.hpp'
+    - '*.cpp'
+    - '*.h'
+    - '*.c'
+    - 'CHANGELOG.md'
+  skip_authors:
+    - 'dependabot[bot]'
+    - 'github-actions[bot]'
+  outside_contributors: false
+  self_resolved_threads: false
