@@ -1,7 +1,7 @@
 # .code-review-bot.yml for IntelPython/dpctl
 # Curated from the repository's history: ~200 merged PRs (gh-2221..gh-2456), maintainer review comments on 80+
 # substantive PRs, reverts gh-2417/gh-2261, CONTRIBUTING.md, the PR template, .pre-commit-config.yaml, pyproject.toml,
-# conda-recipe/ and .github/workflows. Evidence for every rule: EVIDENCE.md. REVIEW.md at the root has the full rules.
+# conda-recipe/ and .github/workflows. Evidence for every rule: in the pull request that added this file. REVIEW.md at the root has the full rules.
 
 reviews:
   enabled: true
@@ -24,7 +24,7 @@ guidance:
     1. Binary compatibility for extensions built against an earlier dpctl (dpnp): a cdef method declared before the
        last existing one in a .pxd shifts vtable slots (append it instead); a new field in an existing cdef class
        grows the object at any position (suggest a subclass); an enumerator inserted before existing values
-       renumbers them and needs a breaking-change NOTE in CHANGELOG [dev].
+       of an implicitly numbered enum (or an existing explicit value changed) renumbers them and needs a breaking-change NOTE in CHANGELOG [dev].
     2. Memory safety at the C boundary: NULL *Ref dereferenced without a check, C++ exceptions escaping extern "C"
        functions or background threads, leaks on error paths (event vectors, buffer views, OpenCL programs,
        Py_DECREF), objects with a NULL ref reachable from Python.
@@ -55,7 +55,7 @@ guidance:
         ext_oneapi features needs the same __ADAPTIVECPP__ guard as the rest of the file.
     - path: 'libsyclinterface/include/*'
       instructions: >-
-        New enumerators go after existing ones; inserting earlier renumbers a public enum and needs a breaking-change
+        In implicitly numbered enums new enumerators go after existing ones; inserting earlier (or changing an explicit value) renumbers a public enum and needs a breaking-change
         NOTE in CHANGELOG.md. Owned returns carry __dpctl_give and the doc names the *_Delete that frees them; borrowed
         arguments carry __dpctl_keep. Doxygen @param text must match the code (bytes vs elements).
     - path: 'libsyclinterface/tests/*'

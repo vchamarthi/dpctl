@@ -32,8 +32,9 @@ ownership, or a public Python name that changes without a deprecation.
    such extensions then warn on import ("size changed") or fail with `-W error`. Suggest a subclass or a separate
    class that leaves the existing layout unchanged.
 2. Flag an enumerator added in `libsyclinterface/include/syclinterface/dpctl_sycl_enum_types.h` before
-   existing values. This renumbers the existing values, and the `CHANGELOG.md` `[dev]`
-   section must then carry a **NOTE** about the breaking change, as gh-2335 did.
+   existing values of an implicitly numbered enum, or any change to an existing explicit value. Either
+   renumbers existing values (inserting into explicitly valued enums, such as the backend and device types, is
+   safe), and the `CHANGELOG.md` `[dev]` section must then carry a **NOTE** about the breaking change, as gh-2335 did.
 3. Flag a C-API function (`DPCTL*`) that dereferences a `*Ref` or pointer argument without a NULL check, or that lets
    a C++ exception cross the `extern "C"` boundary. The house pattern is a `try`/`catch` that calls `error_handler(...)`
    and returns `nullptr`, `-1` or a sentinel value.
@@ -71,7 +72,7 @@ ownership, or a public Python name that changes without a deprecation.
     not released.
 15. Flag timing-dependent assertions in tests of asynchronous work: an assertion that only holds while a kernel is
     still running must be guarded by the event status, or the test must skip when the work finishes too early.
-    The same applies to tests that read `DPCTL_*` environment settings: they must set or clear them, not inherit them.
+    The same applies to tests whose result depends on an environment setting: they must set or clear it, not inherit it.
 
 ## By type of change
 
