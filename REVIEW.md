@@ -31,10 +31,9 @@ ownership, or a public Python name that changes without a deprecation.
    method; appending it at the end is the accepted fix. A new **field** grows the object at any position, and
    such extensions then warn on import ("size changed") or fail with `-W error`. Suggest a subclass or a separate
    class that leaves the existing layout unchanged.
-2. Flag an enumerator added in `libsyclinterface/include/syclinterface/dpctl_sycl_enum_types.h` before
-   existing values of an implicitly numbered enum, or any change to an existing explicit value. Either
-   renumbers existing values (inserting into explicitly valued enums, such as the backend and device types, is
-   safe), and the `CHANGELOG.md` `[dev]` section must then carry a **NOTE** about the breaking change, as gh-2335 did.
+2. Flag an edit to `libsyclinterface/include/syclinterface/dpctl_sycl_enum_types.h` that changes the value of an
+   existing enumerator (typically an implicitly numbered member inserted before others; an insertion that leaves
+   every existing value unchanged is safe). The `CHANGELOG.md` `[dev]` section must then carry a **NOTE** about the breaking change, as gh-2335 did.
 3. Flag a C-API function (`DPCTL*`) that dereferences a `*Ref` or pointer argument without a NULL check, or that lets
    a C++ exception cross the `extern "C"` boundary. The house pattern is a `try`/`catch` that calls `error_handler(...)`
    and returns `nullptr`, `-1` or a sentinel value.
@@ -72,7 +71,8 @@ ownership, or a public Python name that changes without a deprecation.
     not released.
 15. Flag timing-dependent assertions in tests of asynchronous work: an assertion that only holds while a kernel is
     still running must be guarded by the event status, or the test must skip when the work finishes too early.
-    The same applies to tests whose result depends on an environment setting: they must set or clear it, not inherit it.
+    The same applies to a setting the assertion depends on (e.g. a pool or cache option): the test sets or clears it.
+    Runtime configuration CI provides (`OCL_ICD_FILENAMES`, `LD_LIBRARY_PATH`) is inherited, not touched.
 
 ## By type of change
 

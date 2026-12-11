@@ -23,8 +23,8 @@ guidance:
     or NumPy-compatibility rules. Highest-value checks, in order:
     1. Binary compatibility for extensions built against an earlier dpctl (dpnp): a cdef method declared before the
        last existing one in a .pxd shifts vtable slots (append it instead); a new field in an existing cdef class
-       grows the object at any position (suggest a subclass); an enumerator inserted before existing values
-       of an implicitly numbered enum (or an existing explicit value changed) renumbers them and needs a breaking-change NOTE in CHANGELOG [dev].
+       grows the object at any position (suggest a subclass); an edit that changes an existing
+       enumerator's value (e.g. an implicit member inserted before others) needs a breaking-change NOTE in CHANGELOG [dev].
     2. Memory safety at the C boundary: NULL *Ref dereferenced without a check, C++ exceptions escaping extern "C"
        functions or background threads, leaks on error paths (event vectors, buffer views, OpenCL programs,
        Py_DECREF), objects with a NULL ref reachable from Python.
@@ -55,7 +55,7 @@ guidance:
         ext_oneapi features needs the same __ADAPTIVECPP__ guard as the rest of the file.
     - path: 'libsyclinterface/include/*'
       instructions: >-
-        In implicitly numbered enums new enumerators go after existing ones; inserting earlier (or changing an explicit value) renumbers a public enum and needs a breaking-change
+        An edit that changes an existing enumerator's value (e.g. an implicit member inserted before others) needs a breaking-change
         NOTE in CHANGELOG.md. Owned returns carry __dpctl_give and the doc names the *_Delete that frees them; borrowed
         arguments carry __dpctl_keep. Doxygen @param text must match the code (bytes vs elements).
     - path: 'libsyclinterface/tests/*'
